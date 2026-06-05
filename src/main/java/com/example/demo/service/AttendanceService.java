@@ -171,4 +171,10 @@ public class AttendanceService {
             throw new com.example.demo.exception.CacheUnavailableException("CACHE_UNAVAILABLE");
         }
     }
+
+    public org.springframework.data.domain.Page<AttendanceLog> getAttendanceLog(UUID workerId, LocalDate from, LocalDate to, org.springframework.data.domain.Pageable pageable) {
+        LocalDateTime startOfDay = from.atStartOfDay();
+        LocalDateTime endOfDay = to.atTime(23, 59, 59, 999999999);
+        return attendanceRepository.findByWorkerAndDateRange(workerId, startOfDay, endOfDay, pageable);
+    }
 }
