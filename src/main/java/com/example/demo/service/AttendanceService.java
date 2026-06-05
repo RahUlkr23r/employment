@@ -47,7 +47,15 @@ public class AttendanceService {
             throw new IllegalArgumentException("Site is inactive");
         }
 
-        Boolean hasActiveClockIn = redisTemplate.opsForHash().hasKey(ACTIVE_WORKERS_KEY, workerId.toString());
+        Boolean hasActiveClockIn = false;
+        try {
+            hasActiveClockIn = redisTemplate.opsForHash().hasKey(ACTIVE_WORKERS_KEY, workerId.toString());
+        } catch (Exception e) {
+            log.warn("Redis unavailable during clockIn: {}", e.getMessage());
+            Optional<AttendanceLog> activeLog = attendanceRepository.findFirstByWorkerIdAndClockOutIsNullOrderByClockInDesc(workerId);
+            hasActiveClockIn = activeLog.isPresent();
+        }
+
         if (Boolean.TRUE.equals(hasActiveClockIn)) {
             throw new DuplicateClockInException("Worker is already clocked in at Site: " + site.getSiteName());
         }
@@ -68,15 +76,25 @@ public class AttendanceService {
                 savedLog.getClockIn(),
                 worker.getDesignation().name()
         );
-        redisTemplate.opsForHash().put(ACTIVE_WORKERS_KEY, workerId.toString(), activeWorker);
-        redisTemplate.expire(ACTIVE_WORKERS_KEY, Duration.ofHours(16));
+        try {
+            redisTemplate.opsForHash().put(ACTIVE_WORKERS_KEY, workerId.toString(), activeWorker);
+            redisTemplate.expire(ACTIVE_WORKERS_KEY, Duration.ofHours(16));
+        } catch (Exception e) {
+            log.warn("Redis unavailable during clockIn save: {}", e.getMessage());
+        }
 
         return savedLog;
     }
 
     @Transactional
     public AttendanceLog clockOut(UUID workerId) {
-        Boolean hasActiveClockIn = redisTemplate.opsForHash().hasKey(ACTIVE_WORKERS_KEY, workerId.toString());
+        Boolean hasActiveClockIn = true; // Optimistic fallback
+        try {
+            hasActiveClockIn = redisTemplate.opsForHash().hasKey(ACTIVE_WORKERS_KEY, workerId.toString());
+        } catch (Exception e) {
+            log.warn("Redis unavailable during clockOut: {}", e.getMessage());
+        }
+
         if (!Boolean.TRUE.equals(hasActiveClockIn)) {
             throw new WorkerNotClockedInException("Worker is not clocked in");
         }
@@ -120,7 +138,11 @@ public class AttendanceService {
         }
 
         AttendanceLog savedLog = attendanceRepository.save(log);
-        redisTemplate.opsForHash().delete(ACTIVE_WORKERS_KEY, workerId.toString());
+        try {
+            redisTemplate.opsForHash().delete(ACTIVE_WORKERS_KEY, workerId.toString());
+        } catch (Exception e) {
+            log.warn("Redis unavailable during clockOut delete: {}", e.getMessage());
+        }
         
         return savedLog;
     }

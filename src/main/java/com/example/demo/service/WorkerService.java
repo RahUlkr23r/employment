@@ -9,9 +9,11 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.UUID;
+import lombok.extern.slf4j.Slf4j;
 
 @Service
 @RequiredArgsConstructor
+@Slf4j
 public class WorkerService {
 
     private final WorkerRepository workerRepository;
@@ -30,7 +32,11 @@ public class WorkerService {
         Worker savedWorker = workerRepository.save(worker);
         
         // Evict from active workers cache if present
-        redisTemplate.opsForHash().delete(ACTIVE_WORKERS_KEY, id.toString());
+        try {
+            redisTemplate.opsForHash().delete(ACTIVE_WORKERS_KEY, id.toString());
+        } catch (Exception e) {
+            log.warn("Redis unavailable during updateWorker cache eviction: {}", e.getMessage());
+        }
         
         return savedWorker;
     }
