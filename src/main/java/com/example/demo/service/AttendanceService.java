@@ -9,6 +9,7 @@ import com.example.demo.repository.SiteRepository;
 import com.example.demo.repository.WorkerRepository;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -23,6 +24,7 @@ import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
+@Slf4j
 public class AttendanceService {
 
     private final AttendanceRepository attendanceRepository;
@@ -60,13 +62,13 @@ public class AttendanceService {
             throw new DuplicateClockInException("Worker is already clocked in at Site: " + site.getSiteName());
         }
 
-        AttendanceLog log = AttendanceLog.builder()
+        AttendanceLog attendanceLog = AttendanceLog.builder()
                 .worker(worker)
                 .site(site)
                 .clockIn(LocalDateTime.now())
                 .build();
         
-        AttendanceLog savedLog = attendanceRepository.save(log);
+        AttendanceLog savedLog = attendanceRepository.save(attendanceLog);
 
         com.example.demo.dto.ActiveWorkerDTO activeWorker = new com.example.demo.dto.ActiveWorkerDTO(
                 worker.getId(),
@@ -99,17 +101,17 @@ public class AttendanceService {
             throw new WorkerNotClockedInException("Worker is not clocked in");
         }
 
-        AttendanceLog log = attendanceRepository.findFirstByWorkerIdAndClockOutIsNullOrderByClockInDesc(workerId)
+        AttendanceLog attendanceLog = attendanceRepository.findFirstByWorkerIdAndClockOutIsNullOrderByClockInDesc(workerId)
                 .orElseThrow(() -> new WorkerNotClockedInException("Worker is not clocked in"));
 
-        log.setClockOut(LocalDateTime.now());
+        attendanceLog.setClockOut(LocalDateTime.now());
         
-        long minutesWorked = Duration.between(log.getClockIn(), log.getClockOut()).toMinutes();
+        long minutesWorked = Duration.between(attendanceLog.getClockIn(), attendanceLog.getClockOut()).toMinutes();
         BigDecimal totalHoursWorked = BigDecimal.valueOf(minutesWorked).divide(BigDecimal.valueOf(60), 2, RoundingMode.HALF_UP);
-        log.setTotalHoursWorked(totalHoursWorked);
+        attendanceLog.setTotalHoursWorked(totalHoursWorked);
 
         if (totalHoursWorked.compareTo(BigDecimal.valueOf(16)) > 0) {
-            log.setFlagged(true);
+            attendanceLog.setFlagged(true);
         }
 
         BigDecimal overtimeHours = BigDecimal.ZERO;
@@ -128,16 +130,16 @@ public class AttendanceService {
 
             if (remainingOtCapacity.compareTo(BigDecimal.ZERO) > 0) {
                 BigDecimal actualOt = overtimeHours.min(remainingOtCapacity);
-                log.setOvertimeHours(actualOt);
-                createOvertimeEntries(log.getWorker(), log, today, actualOt);
+                attendanceLog.setOvertimeHours(actualOt);
+                createOvertimeEntries(attendanceLog.getWorker(), attendanceLog, today, actualOt);
             } else {
-                log.setOvertimeHours(BigDecimal.ZERO);
+                attendanceLog.setOvertimeHours(BigDecimal.ZERO);
             }
         } else {
-            log.setOvertimeHours(BigDecimal.ZERO);
+            attendanceLog.setOvertimeHours(BigDecimal.ZERO);
         }
 
-        AttendanceLog savedLog = attendanceRepository.save(log);
+        AttendanceLog savedLog = attendanceRepository.save(attendanceLog);
         try {
             redisTemplate.opsForHash().delete(ACTIVE_WORKERS_KEY, workerId.toString());
         } catch (Exception e) {
