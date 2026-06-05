@@ -1,0 +1,13 @@
+spring:
+  datasource:
+    url: ${DATABASE_URL}
+    hikari:
+      maximum-pool-size: 5
+      keepalive-time: 30000
+      max-lifetime: 240000
+  jpa:
+    show-sql: false
+
+app:
+  cors:
+    allowed-origins: https://staging.yourapp.com
