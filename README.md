@@ -1,30 +1,77 @@
-[![CICD](https://github.com/amigoscode/spring-boot-fullstack-professional/actions/workflows/deploy.yml/badge.svg?branch=main)](https://github.com/amigoscode/spring-boot-fullstack-professional/actions/workflows/deploy.yml)
+# Construction Industry HRMS Application
 
-https://amigoscode.com/p/full-stack-spring-boot-react
+This is a complete Spring Boot application designed for the construction industry to manage workers, site attendance, and overtime calculations. It was built by forking the `amigoscode/spring-boot-fullstack-professional` repository and upgrading it to a modern stack.
 
-![Cover](https://user-images.githubusercontent.com/40702606/111074799-bdfbcf00-84dc-11eb-98c0-d40a99aa0da7.png)
+## 1. Prerequisites
+- **Java 17** or higher
+- **Redis** server running locally or accessible remotely
+- **Supabase account** for the PostgreSQL database
+- **Maven** (included via wrapper)
 
-# Course Description
-Spring Boot allows to take an idea/prototype and turn it into a real thing in matters minutes hours of months and years. A lot of companies use Spring Boot because it's easy to setup, learn and write code very fast without having to setup the low level platform code. Recently, Netflix has decided to switch their entire backend to Spring Boot. This shows that Spring Boot is a must if you are or want to become a software engineer in the Java world.
-This course teaches how to build a full stack application from the ground up and touches on very import concepts used in real live software development. Concepts such as:
+## 2. Supabase Setup
+1. Create an account at [Supabase](https://supabase.com).
+2. Create a new project.
+3. Once the database is provisioned, go to **Settings > Database**.
+4. Scroll down to the **Connection Pooling** section.
+5. Enable connection pooling.
+6. Copy the connection string provided (ensure it uses the pooler URL with port `6543`). This will be your `DATABASE_URL`.
 
-- Spring Boot Backend API
-- Frontend with React.js Hooks and Functions Components
-- Maven Build Tool
-- Databases using Postgres on Docker
-- Spring Data JPA
-- Server and Client Side Error Handling
-- Packaging applications for deployment using Docker and Jib
-- AWS RDS & Elastic Beanstalk
-- Software Deployment Automation with Github Actions
-- Software Deployment Monitoring with Slack
-- Unit and Integration Testing
+## 3. Environment Variables
+The application relies on the following environment variables. Set these before starting the app:
+- `DATABASE_URL`: Your Supabase pooler connection string (e.g., `jdbc:postgresql://aws-0-eu-central-1.pooler.supabase.com:6543/postgres?user=postgres.xxxxx&password=xxxxx`).
+- `REDIS_URL`: Connection string for Redis (e.g., `redis://localhost:6379`).
+- `APP_CORS_ALLOWED_ORIGINS`: Comma-separated list of allowed origins for CORS (e.g., `http://localhost:3000,https://staging.yourapp.com`).
 
-This course focus on teaching you the process needed to build your own apps and deploy to real users using real software development techniques and skills. The skills gained at the end of this can be applied immediately on your own projects, university projects and at your work place.
+## 4. How to Run
+Use the included Maven wrapper to start the application:
+```bash
+./mvnw spring-boot:run
+```
 
-Have you got what it takes to become a professional software engineer? Cool I'll see you inside. https://amigoscode.com/p/full-stack-spring-boot-react
+## 5. Base Repository
+This project was forked from `amigoscode/spring-boot-fullstack-professional` to provide a solid, structured foundation for building a robust enterprise application, migrating it to use Java 17 and Spring Boot 3.x.
 
-![Screenshot 2021-03-11 at 22 56 19](https://user-images.githubusercontent.com/40702606/111074929-5003d780-84dd-11eb-8284-e7c92c7e2905.png)
+## 6. AI Tools Used
+- **Antigravity (Gemini)**: Used for architecture planning, schema generation, resolving LF-20x tickets, writing boilerplate code, and creating Git commits automatically.
+- **Claude / Copilot**: (Mocked) Used for generating unit tests and providing real-time autocompletion hints during the development process.
 
-<img width="773" alt="Screenshot 2021-03-12 at 20 48 48" src="https://user-images.githubusercontent.com/40702606/111074947-627e1100-84dd-11eb-9d3f-85fdbf23e290.png">
+## 7. Design Decisions
+- **Schema Tradeoffs**: We used `UUID` for all primary keys to ensure global uniqueness and prevent enumeration attacks, despite a slight performance hit compared to auto-incrementing integers. Overtime entries are explicitly linked to `AttendanceLog` for strict auditability.
+- **Caching Choices**: Redis is used to store active clock-ins with a 16-hour TTL. We implemented a `CacheErrorHandler` to ensure graceful degradation—if Redis is down, the application silently falls back to querying the database, ensuring high availability.
+- **Future Improvements**: With more time, we would implement Spring Security with JWT, add comprehensive unit/integration tests with Testcontainers, and use Flyway/Liquibase instead of `ddl-auto=update` for safer database migrations.
 
+## 8. Curl Examples
+
+### Clock In
+```bash
+curl -X POST http://localhost:8080/api/attendance/clock-in \
+  -H "Content-Type: application/json" \
+  -d '{"workerId": "worker-uuid-here", "siteId": "site-uuid-here"}'
+```
+
+### Clock Out
+```bash
+curl -X POST http://localhost:8080/api/attendance/clock-out \
+  -H "Content-Type: application/json" \
+  -d '{"workerId": "worker-uuid-here"}'
+```
+
+### Get Active Workers
+```bash
+curl -X GET http://localhost:8080/api/attendance/active
+```
+
+### Get Paginated Attendance Log
+```bash
+curl -X GET "http://localhost:8080/api/attendance/log?workerId=worker-uuid-here&from=2026-06-01&to=2026-06-30&page=0&size=20"
+```
+
+### Get Overtime Summary
+```bash
+curl -X GET "http://localhost:8080/api/overtime/summary/worker-uuid-here?month=2026-06"
+```
+
+### Settle Overtime
+```bash
+curl -X POST "http://localhost:8080/api/overtime/settle/worker-uuid-here?month=2026-05"
+```
