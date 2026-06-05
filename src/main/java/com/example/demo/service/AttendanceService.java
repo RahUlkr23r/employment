@@ -30,6 +30,9 @@ public class AttendanceService {
     private final SiteRepository siteRepository;
     private final OvertimeEntryRepository overtimeEntryRepository;
 
+    private final org.springframework.data.redis.core.RedisTemplate<String, Object> redisTemplate;
+    private static final String ACTIVE_WORKERS_KEY = "active_workers";
+
     @Transactional
     public AttendanceLog clockIn(UUID workerId, UUID siteId) {
         Worker worker = workerRepository.findById(workerId)
@@ -44,9 +47,9 @@ public class AttendanceService {
             throw new IllegalArgumentException("Site is inactive");
         }
 
-        Optional<AttendanceLog> activeLog = attendanceRepository.findFirstByWorkerIdAndClockOutIsNullOrderByClockInDesc(workerId);
-        if (activeLog.isPresent()) {
-            throw new DuplicateClockInException("Worker is already clocked in");
+        Boolean hasActiveClockIn = redisTemplate.opsForHash().hasKey(ACTIVE_WORKERS_KEY, workerId.toString());
+        if (Boolean.TRUE.equals(hasActiveClockIn)) {
+            throw new DuplicateClockInException("Worker is already clocked in at Site: " + site.getSiteName());
         }
 
         AttendanceLog log = AttendanceLog.builder()
@@ -54,12 +57,30 @@ public class AttendanceService {
                 .site(site)
                 .clockIn(LocalDateTime.now())
                 .build();
+        
+        AttendanceLog savedLog = attendanceRepository.save(log);
 
-        return attendanceRepository.save(log);
+        com.example.demo.dto.ActiveWorkerDTO activeWorker = new com.example.demo.dto.ActiveWorkerDTO(
+                worker.getId(),
+                worker.getName(),
+                site.getId(),
+                site.getSiteName(),
+                savedLog.getClockIn(),
+                worker.getDesignation().name()
+        );
+        redisTemplate.opsForHash().put(ACTIVE_WORKERS_KEY, workerId.toString(), activeWorker);
+        redisTemplate.expire(ACTIVE_WORKERS_KEY, Duration.ofHours(16));
+
+        return savedLog;
     }
 
     @Transactional
     public AttendanceLog clockOut(UUID workerId) {
+        Boolean hasActiveClockIn = redisTemplate.opsForHash().hasKey(ACTIVE_WORKERS_KEY, workerId.toString());
+        if (!Boolean.TRUE.equals(hasActiveClockIn)) {
+            throw new WorkerNotClockedInException("Worker is not clocked in");
+        }
+
         AttendanceLog log = attendanceRepository.findFirstByWorkerIdAndClockOutIsNullOrderByClockInDesc(workerId)
                 .orElseThrow(() -> new WorkerNotClockedInException("Worker is not clocked in"));
 
@@ -98,7 +119,10 @@ public class AttendanceService {
             log.setOvertimeHours(BigDecimal.ZERO);
         }
 
-        return attendanceRepository.save(log);
+        AttendanceLog savedLog = attendanceRepository.save(log);
+        redisTemplate.opsForHash().delete(ACTIVE_WORKERS_KEY, workerId.toString());
+        
+        return savedLog;
     }
 
     private void createOvertimeEntries(Worker worker, AttendanceLog log, LocalDate date, BigDecimal overtimeHours) {
@@ -134,6 +158,17 @@ public class AttendanceService {
                     .settlementStatus(SettlementStatus.PENDING)
                     .build();
             overtimeEntryRepository.save(entry2);
+        }
+    }
+
+    public java.util.List<com.example.demo.dto.ActiveWorkerDTO> getActiveWorkers() {
+        try {
+            java.util.Map<Object, Object> rawMap = redisTemplate.opsForHash().entries(ACTIVE_WORKERS_KEY);
+            return rawMap.values().stream()
+                    .map(v -> (com.example.demo.dto.ActiveWorkerDTO) v)
+                    .collect(java.util.stream.Collectors.toList());
+        } catch (org.springframework.data.redis.RedisConnectionFailureException e) {
+            throw new com.example.demo.exception.CacheUnavailableException("CACHE_UNAVAILABLE");
         }
     }
 }

@@ -30,4 +30,9 @@ public class AttendanceController {
         AttendanceLog log = attendanceService.clockOut(request.workerId());
         return ResponseEntity.ok(attendanceMapper.toDto(log));
     }
+
+    @GetMapping("/active")
+    public ResponseEntity<java.util.List<com.example.demo.dto.ActiveWorkerDTO>> getActiveWorkers() {
+        return ResponseEntity.ok(attendanceService.getActiveWorkers());
+    }
 }

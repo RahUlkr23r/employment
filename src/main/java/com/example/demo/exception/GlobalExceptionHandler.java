@@ -49,6 +49,12 @@ public class GlobalExceptionHandler {
                 .body(new ErrorResponse("VALIDATION_ERROR", "Validation failed", LocalDateTime.now()));
     }
 
+    @ExceptionHandler(CacheUnavailableException.class)
+    public ResponseEntity<ErrorResponse> handleCacheUnavailable(CacheUnavailableException e) {
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                .body(new ErrorResponse("CACHE_UNAVAILABLE", "Redis is unavailable", LocalDateTime.now()));
+    }
+
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ErrorResponse> handleException(Exception e) {
         e.printStackTrace();
