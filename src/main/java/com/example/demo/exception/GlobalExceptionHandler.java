@@ -55,6 +55,18 @@ public class GlobalExceptionHandler {
                 .body(new ErrorResponse("CACHE_UNAVAILABLE", "Redis is unavailable", LocalDateTime.now()));
     }
 
+    @ExceptionHandler(CannotSettleCurrentMonthException.class)
+    public ResponseEntity<ErrorResponse> handleCannotSettleCurrentMonth(CannotSettleCurrentMonthException e) {
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                .body(new ErrorResponse("CANNOT_SETTLE_CURRENT_MONTH", e.getMessage(), LocalDateTime.now()));
+    }
+
+    @ExceptionHandler(AlreadySettledException.class)
+    public ResponseEntity<ErrorResponse> handleAlreadySettled(AlreadySettledException e) {
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+                .body(new ErrorResponse("ALREADY_SETTLED", e.getMessage(), LocalDateTime.now()));
+    }
+
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ErrorResponse> handleException(Exception e) {
         e.printStackTrace();
